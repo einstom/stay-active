@@ -1,0 +1,63 @@
+{
+  "n_test_draws": 40,
+  "models": [
+    {
+      "model": "LightGBM",
+      "log_loss": 0.05627980511970422,
+      "draw_nll": 4.631904038690417,
+      "top1_acc": 0.0,
+      "top5_acc": 0.1,
+      "top10_acc": 0.1,
+      "top20_acc": 0.15,
+      "mean_winner_rank": 52.4
+    },
+    {
+      "model": "CatBoost",
+      "log_loss": 0.056030897645903036,
+      "draw_nll": 4.606825223565465,
+      "top1_acc": 0.0,
+      "top5_acc": 0.075,
+      "top10_acc": 0.15,
+      "top20_acc": 0.3,
+      "mean_winner_rank": 52.275
+    },
+    {
+      "model": "Neural Net (MLP)",
+      "log_loss": 0.05839157541747949,
+      "draw_nll": 4.723442970187454,
+      "top1_acc": 0.05,
+      "top5_acc": 0.05,
+      "top10_acc": 0.075,
+      "top20_acc": 0.15,
+      "mean_winner_rank": 58.75
+    },
+    {
+      "model": "Ensemble",
+      "log_loss": 0.05634468144009499,
+      "draw_nll": 4.6313905873160754,
+      "top1_acc": 0.0,
+      "top5_acc": 0.1,
+      "top10_acc": 0.125,
+      "top20_acc": 0.25,
+      "mean_winner_rank": 57.075
+    },
+    {
+      "model": "Random baseline (uniform 1/100)",
+      "log_loss": 0.056001534354847345,
+      "draw_nll": 4.605170185988092,
+      "top1_acc": 0.01,
+      "top5_acc": 0.05,
+      "top10_acc": 0.1,
+      "top20_acc": 0.2,
+      "mean_winner_rank": 50.5
+    }
+  ],
+  "chance_standard_error": {
+    "top1_se": 0.015732132722552274,
+    "top5_se": 0.034460121880225555,
+    "top10_se": 0.047434164902525694,
+    "top20_se": 0.0632455532033676
+  },
+  "test_start": "2022-09-01",
+  "test_end": "2024-04-16"
+}

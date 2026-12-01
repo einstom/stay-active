@@ -1,0 +1,14 @@
+pandas
+numpy
+requests
+lightgbm
+catboost
+scikit-learn
+pythaidate
+ephem
+lunarcalendar
+shap
+streamlit>=1.50
+plotly
+joblib
+pyarrow
