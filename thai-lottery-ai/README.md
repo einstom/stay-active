@@ -22,7 +22,7 @@ streamlit run app.py      # dashboard
 
 | Path | Purpose |
 |---|---|
-| `src/data_loader.py` | Download (Hugging Face `ANTDPU/ThaiGovernmentLotteryResults`), พ.ศ.→ค.ศ., clean, `append_new_draw`, `delete_draw`, `import_draws` |
+| `src/data_loader.py` | Download + merge two sources, พ.ศ.→ค.ศ., clean, `append_new_draw`, `delete_draw`, `import_draws` |
 | `src/feature_engineering.py` | Calendar, Thai lunar (`pythaidate` → `lunarcalendar` → `ephem` fallbacks), astronomy, Open-Meteo weather at 14:00 with cache, draw × candidate pairing |
 | `src/ai_number_analyzer.py` | Causal gap / frequency stats, digit Markov transitions, KMeans behaviour clusters |
 | `src/models.py` | Soft-voting ensemble `0.4 LGBM + 0.4 CatBoost + 0.2 MLP` |
@@ -40,8 +40,11 @@ with all later draws hidden must equal the features in the full table.
 
 ## Notes
 
-* The source dataset ends **2024-04-16**. Add later results in the sidebar (single draw or
-  bulk CSV) and retrain — until then, predictions for later dates rest on stale history.
+* History is merged from two sources: Hugging Face `ANTDPU/ThaiGovernmentLotteryResults`
+  (2000 →) and GitHub `heart/Data-Set-Thai-Lotto` (2006-12-30 → **2024-12-16**). The merge
+  drops four mis-dated Hugging Face rows and records every decision in
+  `data/source_report.json`. `python main.py --refresh-data` re-syncs and keeps your own
+  newer entries. Draws after 2024-12-16 must be added in the sidebar (single or bulk CSV).
 * Weather is fetched only for dates missing from `data/weather_cache.csv`. If Open-Meteo is
   unreachable or rate-limited, weather stays missing (trees handle NaN, the MLP imputes) and
   the dashboard reports the coverage.

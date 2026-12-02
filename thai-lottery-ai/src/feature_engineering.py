@@ -171,10 +171,19 @@ def _fetch_weather_range(start: str, end: str, timeout: int = 60) -> pd.DataFram
         "latitude": LAT, "longitude": LON, "start_date": start, "end_date": end,
         "hourly": ",".join(WEATHER_VARS), "timezone": "Asia/Bangkok",
     }
-    resp = requests.get(WEATHER_URL, params=params, timeout=timeout)
-    payload = resp.json()
-    if resp.status_code != 200 or payload.get("error"):
-        raise RuntimeError(payload.get("reason", f"HTTP {resp.status_code}"))
+    for attempt in range(5):
+        try:
+            resp = requests.get(WEATHER_URL, params=params, timeout=timeout)
+            payload = resp.json()
+            if resp.status_code == 200 and not payload.get("error"):
+                break
+            reason = payload.get("reason", f"HTTP {resp.status_code}")
+            transient = "concurrent" in reason.lower() or resp.status_code == 429
+        except requests.ConnectionError as exc:
+            reason, transient = str(exc), True
+        if not transient or attempt == 4:
+            raise RuntimeError(reason)
+        time.sleep(3 * (attempt + 1))               # transient throttling / reset: back off, retry
     hourly = pd.DataFrame(payload["hourly"])
     hourly = hourly[hourly["time"].str.endswith(f"T{WEATHER_LOCAL_HOUR:02d}:00")]
     hourly = hourly.assign(draw_date=hourly["time"].str[:10]).dropna(subset=WEATHER_VARS)

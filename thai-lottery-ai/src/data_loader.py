@@ -25,6 +25,13 @@ HF_URLS = [
     "https://huggingface.co/datasets/ANTDPU/ThaiGovernmentLotteryResults/resolve/main/lotto.csv",
 ]
 
+# GitHub "heart/Data-Set-Thai-Lotto": full prize table per draw, 2006-12-30 onward. Where both
+# sources cover a period this one is used: checking the overlap showed the Hugging Face file has
+# three mis-dated draws (2014-07-16, 2021-02-16, 2023-07-31) and lists the postponed 2020-04-01
+# draw under its original date instead of the actual draw day 2020-05-16.
+GITHUB_URL = "https://raw.githubusercontent.com/heart/Data-Set-Thai-Lotto/master/lotto.csv"
+SOURCE_REPORT_PATH = DATA_DIR / "source_report.json"
+
 THAI_MONTHS = {
     "มกราคม": 1, "กุมภาพันธ์": 2, "มีนาคม": 3, "เมษายน": 4, "พฤษภาคม": 5, "มิถุนายน": 6,
     "กรกฎาคม": 7, "สิงหาคม": 8, "กันยายน": 9, "ตุลาคม": 10, "พฤศจิกายน": 11, "ธันวาคม": 12,
@@ -93,17 +100,16 @@ def standardize(raw: pd.DataFrame) -> pd.DataFrame:
     cols = {str(c).strip().lower(): c for c in raw.columns}
 
     def find(*keys, exclude=()):
-        for low, orig in cols.items():
-            if orig in exclude:
-                continue
-            if any(k in low for k in keys):
-                return orig
+        for k in keys:                       # keys are in priority order
+            for low, orig in cols.items():
+                if orig not in exclude and k in low:
+                    return orig
         return None
 
     year_c = find("year", "ปี")
     month_c = find("month", "เดือน")
     day_c = find("day", "วัน") or (find("date") if year_c is not None and month_c is not None else None)
-    num_c = find("2d", "two", "2 ตัว", "เลขท้าย", "num", "last2", "digit", "result", "winning",
+    num_c = find("2digit", "2d", "two", "2 ตัว", "เลขท้าย", "last2", "num", "digit", "result", "winning",
                  exclude=(year_c, month_c, day_c))
     if num_c is None:
         raise DataError(f"cannot locate the 2-digit number column in {list(raw.columns)}")
@@ -157,6 +163,83 @@ def fetch_remote(timeout: int = 30) -> pd.DataFrame:
     raise DataError("could not fetch lottery history:\n  " + "\n  ".join(errors))
 
 
+def fetch_github(timeout: int = 30) -> pd.DataFrame:
+    """Download the GitHub prize table. A postponed draw appears twice with identical prizes
+    (original and actual date); only the later, actual draw date is kept."""
+    resp = requests.get(GITHUB_URL, timeout=timeout)
+    resp.raise_for_status()
+    raw = pd.read_csv(io.StringIO(resp.content.decode("utf-8-sig")), dtype=str).dropna(subset=["date"])
+    if "prize_1st" in raw.columns:
+        raw = raw.sort_values("date").drop_duplicates(subset="prize_1st", keep="last")
+    log.info("fetched %d raw rows from %s", len(raw), GITHUB_URL)
+    return standardize(raw)
+
+
+def merge_sources(hf: pd.DataFrame, gh: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+    """Union of both sources. On the same date GitHub wins. A Hugging Face-only date is treated
+    as a mis-dated copy (and dropped) when GitHub has the same number on a date Hugging Face
+    lacks within 60 days; otherwise it is a draw GitHub is missing and is kept."""
+    start, end = gh["draw_date"].min(), gh["draw_date"].max()
+    gh_only = gh[~gh["draw_date"].isin(hf["draw_date"])]
+    gh_only_ts = pd.to_datetime(gh_only["draw_date"])
+    misdated = []
+    for r in hf[~hf["draw_date"].isin(gh["draw_date"])].itertuples():
+        near = (gh_only_ts - pd.Timestamp(r.draw_date)).abs().dt.days <= 60
+        if (near & (gh_only["winning_2d"] == r.winning_2d)).any():
+            misdated.append(r.draw_date)
+    merged = _clean(pd.concat([hf[~hf["draw_date"].isin(misdated)], gh], ignore_index=True))
+    both = hf.merge(gh, on="draw_date", suffixes=("_hf", "_gh"))
+    diff = both[both["winning_2d_hf"] != both["winning_2d_gh"]]
+    report = {
+        "huggingface_rows": int(len(hf)), "github_rows": int(len(gh)), "merged_rows": int(len(merged)),
+        "github_range": [start, end],
+        "number_conflicts_github_used": diff.to_dict("records"),
+        "huggingface_misdated_dropped": misdated,
+        "github_dates_added": sorted(set(gh["draw_date"]) - set(hf["draw_date"])),
+    }
+    return merged, report
+
+
+def fetch_all_sources() -> tuple[pd.DataFrame, dict]:
+    """Best available history: both sources merged, or whichever one is reachable."""
+    hf = gh = None
+    errors = {}
+    try:
+        hf = fetch_remote()
+    except DataError as exc:
+        errors["huggingface"] = str(exc)
+    try:
+        gh = fetch_github()
+    except (requests.RequestException, pd.errors.ParserError, UnicodeDecodeError, DataError, KeyError) as exc:
+        errors["github"] = str(exc)
+    if hf is None and gh is None:
+        raise DataError(f"no lottery source reachable: {errors}")
+    if hf is not None and gh is not None:
+        merged, report = merge_sources(hf, gh)
+    else:
+        merged = hf if hf is not None else gh
+        report = {"merged_rows": int(len(merged))}
+    report["source_errors"] = errors
+    return merged, report
+
+
+def sync_remote() -> tuple[pd.DataFrame, dict]:
+    """(Re)build the master file from the remote sources, keeping locally entered draws that
+    are newer than anything the sources contain."""
+    import json
+    remote, report = fetch_all_sources()
+    kept = 0
+    if HISTORY_PATH.exists():
+        local = load_history()
+        newer = local[local["draw_date"] > remote["draw_date"].max()]
+        kept = len(newer)
+        remote = pd.concat([remote, newer], ignore_index=True)
+    report["local_draws_kept"] = int(kept)
+    out = save_history(remote)
+    SOURCE_REPORT_PATH.write_text(json.dumps(report, indent=2, ensure_ascii=False))
+    return out, report
+
+
 def save_history(df: pd.DataFrame) -> pd.DataFrame:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     df = _clean(df)
@@ -169,7 +252,7 @@ def save_history(df: pd.DataFrame) -> pd.DataFrame:
 def load_history(force_download: bool = False) -> pd.DataFrame:
     """Load the master dataset, downloading it on first run."""
     if force_download or not HISTORY_PATH.exists():
-        return save_history(fetch_remote())
+        return sync_remote()[0]
     df = pd.read_csv(HISTORY_PATH, dtype={"draw_date": str})
     if not {"draw_date", "winning_2d"}.issubset(df.columns):
         raise DataError(f"{HISTORY_PATH} is missing required columns")

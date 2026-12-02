@@ -1,10 +1,10 @@
 {
-  "last_trained": "2026-12-01T19:44:59+00:00",
-  "total_draws": 565,
+  "last_trained": "2026-12-02T02:04:23+00:00",
+  "total_draws": 581,
   "first_draw_date": "2000-09-01",
-  "last_draw_date": "2024-04-16",
-  "last_winning_2d": 79,
-  "n_training_rows": 53500,
+  "last_draw_date": "2024-12-16",
+  "last_winning_2d": 21,
+  "n_training_rows": 55100,
   "n_features": 32,
   "features": [
     "day_of_month",
@@ -42,19 +42,19 @@
   ],
   "n_test_draws": 40,
   "weather": {
-    "requested": 565,
-    "fetched": 0,
-    "error": "2000: Daily API request limit exceeded. Please try again tomorrow.",
-    "available": 0,
-    "coverage_pct": 0.0
+    "requested": 581,
+    "fetched": 452,
+    "error": null,
+    "available": 581,
+    "coverage_pct": 100.0
   },
   "leak_check": {
     "passed": true,
     "draws_checked": [
-      "2012-06-01",
-      "2022-09-01",
-      "2024-04-16"
+      "2012-10-01",
+      "2023-05-02",
+      "2024-12-16"
     ]
   },
-  "train_seconds": 41.7
+  "train_seconds": 256.4
 }
