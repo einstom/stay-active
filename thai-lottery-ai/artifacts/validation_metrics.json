@@ -3,43 +3,43 @@
   "models": [
     {
       "model": "LightGBM",
-      "log_loss": 0.05617367384813609,
-      "draw_nll": 4.6210549329925374,
+      "log_loss": 0.05639218800979379,
+      "draw_nll": 4.641839486202491,
       "top1_acc": 0.0,
-      "top5_acc": 0.05,
-      "top10_acc": 0.125,
-      "top20_acc": 0.25,
-      "mean_winner_rank": 50.225
+      "top5_acc": 0.025,
+      "top10_acc": 0.15,
+      "top20_acc": 0.175,
+      "mean_winner_rank": 48.7
     },
     {
       "model": "CatBoost",
-      "log_loss": 0.0558946725928903,
-      "draw_nll": 4.593690411675352,
-      "top1_acc": 0.05,
-      "top5_acc": 0.1,
-      "top10_acc": 0.175,
-      "top20_acc": 0.325,
-      "mean_winner_rank": 46.6
+      "log_loss": 0.05613055826431554,
+      "draw_nll": 4.617152047977429,
+      "top1_acc": 0.0,
+      "top5_acc": 0.0,
+      "top10_acc": 0.0,
+      "top20_acc": 0.075,
+      "mean_winner_rank": 53.75
     },
     {
       "model": "Neural Net (MLP)",
-      "log_loss": 0.05815751365586054,
-      "draw_nll": 4.654207654353253,
+      "log_loss": 0.05735353891848807,
+      "draw_nll": 4.548720898542115,
       "top1_acc": 0.025,
       "top5_acc": 0.05,
-      "top10_acc": 0.1,
-      "top20_acc": 0.225,
-      "mean_winner_rank": 51.8
+      "top10_acc": 0.075,
+      "top20_acc": 0.125,
+      "mean_winner_rank": 43.0
     },
     {
       "model": "Ensemble",
-      "log_loss": 0.05613597315986595,
-      "draw_nll": 4.607836889265921,
-      "top1_acc": 0.05,
-      "top5_acc": 0.125,
-      "top10_acc": 0.15,
+      "log_loss": 0.056120357189220316,
+      "draw_nll": 4.606052834100547,
+      "top1_acc": 0.0,
+      "top5_acc": 0.0,
+      "top10_acc": 0.0,
       "top20_acc": 0.225,
-      "mean_winner_rank": 49.15
+      "mean_winner_rank": 47.675
     },
     {
       "model": "Random baseline (uniform 1/100)",
@@ -58,6 +58,6 @@
     "top10_se": 0.047434164902525694,
     "top20_se": 0.0632455532033676
   },
-  "test_start": "2023-05-02",
-  "test_end": "2024-12-16"
+  "test_start": "2025-04-01",
+  "test_end": "2026-11-16"
 }

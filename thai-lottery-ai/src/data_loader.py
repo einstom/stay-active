@@ -31,6 +31,11 @@ HF_URLS = [
 # draw under its original date instead of the actual draw day 2020-05-16.
 GITHUB_URL = "https://raw.githubusercontent.com/heart/Data-Set-Thai-Lotto/master/lotto.csv"
 SOURCE_REPORT_PATH = DATA_DIR / "source_report.json"
+KAGGLE_DATASET = "huayreview/thai-lottery-results-2010-2026"
+KAGGLE_FILE = "thai-lottery-results.csv"
+# Draws listed under their nominal issue date but actually held later. The 1 April 2020 draw was
+# postponed (COVID-19) and drawn on 16 May 2020; date-based features must use the real draw day.
+DATE_CORRECTIONS = {"2020-04-01": "2020-05-16"}
 
 THAI_MONTHS = {
     "มกราคม": 1, "กุมภาพันธ์": 2, "มีนาคม": 3, "เมษายน": 4, "พฤษภาคม": 5, "มิถุนายน": 6,
@@ -175,52 +180,73 @@ def fetch_github(timeout: int = 30) -> pd.DataFrame:
     return standardize(raw)
 
 
-def merge_sources(hf: pd.DataFrame, gh: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
-    """Union of both sources. On the same date GitHub wins. A Hugging Face-only date is treated
-    as a mis-dated copy (and dropped) when GitHub has the same number on a date Hugging Face
-    lacks within 60 days; otherwise it is a draw GitHub is missing and is kept."""
-    start, end = gh["draw_date"].min(), gh["draw_date"].max()
-    gh_only = gh[~gh["draw_date"].isin(hf["draw_date"])]
-    gh_only_ts = pd.to_datetime(gh_only["draw_date"])
+def fetch_kaggle() -> pd.DataFrame:
+    """Kaggle "huayreview/thai-lottery-results-2010-2026" (CC BY 4.0, links to official GLO result
+    sheets). Downloaded anonymously through ``kagglehub``."""
+    import kagglehub
+    path = Path(kagglehub.dataset_download(KAGGLE_DATASET))
+    raw = pd.read_csv(path / KAGGLE_FILE, dtype=str)
+    log.info("fetched %d raw rows from kaggle:%s", len(raw), KAGGLE_DATASET)
+    return standardize(raw[["draw_date", "last_two_digits"]])
+
+
+def merge_sources(low: pd.DataFrame, high: pd.DataFrame, low_name: str, high_name: str
+                  ) -> tuple[pd.DataFrame, dict]:
+    """Union of two sources; on the same date ``high`` wins. A ``low``-only date is treated as a
+    mis-dated copy (and dropped) when ``high`` has the same number on a date ``low`` lacks within
+    60 days; otherwise it is a draw ``high`` is missing and is kept."""
+    high_only = high[~high["draw_date"].isin(low["draw_date"])]
+    high_only_ts = pd.to_datetime(high_only["draw_date"])
     misdated = []
-    for r in hf[~hf["draw_date"].isin(gh["draw_date"])].itertuples():
-        near = (gh_only_ts - pd.Timestamp(r.draw_date)).abs().dt.days <= 60
-        if (near & (gh_only["winning_2d"] == r.winning_2d)).any():
+    for r in low[~low["draw_date"].isin(high["draw_date"])].itertuples():
+        near = (high_only_ts - pd.Timestamp(r.draw_date)).abs().dt.days <= 60
+        if (near & (high_only["winning_2d"] == r.winning_2d)).any():
             misdated.append(r.draw_date)
-    merged = _clean(pd.concat([hf[~hf["draw_date"].isin(misdated)], gh], ignore_index=True))
-    both = hf.merge(gh, on="draw_date", suffixes=("_hf", "_gh"))
-    diff = both[both["winning_2d_hf"] != both["winning_2d_gh"]]
+    merged = _clean(pd.concat([low[~low["draw_date"].isin(misdated)], high], ignore_index=True))
+    both = low.merge(high, on="draw_date", suffixes=("_low", "_high"))
+    diff = both[both["winning_2d_low"] != both["winning_2d_high"]]
     report = {
-        "huggingface_rows": int(len(hf)), "github_rows": int(len(gh)), "merged_rows": int(len(merged)),
-        "github_range": [start, end],
-        "number_conflicts_github_used": diff.to_dict("records"),
-        "huggingface_misdated_dropped": misdated,
-        "github_dates_added": sorted(set(gh["draw_date"]) - set(hf["draw_date"])),
+        "merge": f"{low_name} <- {high_name} (wins on conflict)",
+        "rows": {low_name: int(len(low)), high_name: int(len(high)), "merged": int(len(merged))},
+        "range_of_" + high_name: [high["draw_date"].min(), high["draw_date"].max()],
+        "number_conflicts": [{"draw_date": r.draw_date, low_name: int(r.winning_2d_low),
+                              high_name: int(r.winning_2d_high)} for r in diff.itertuples()],
+        "misdated_dropped_from_" + low_name: misdated,
+        "dates_added_by_" + high_name: sorted(set(high["draw_date"]) - set(low["draw_date"])),
     }
     return merged, report
 
 
 def fetch_all_sources() -> tuple[pd.DataFrame, dict]:
-    """Best available history: both sources merged, or whichever one is reachable."""
-    hf = gh = None
-    errors = {}
-    try:
-        hf = fetch_remote()
-    except DataError as exc:
-        errors["huggingface"] = str(exc)
-    try:
-        gh = fetch_github()
-    except (requests.RequestException, pd.errors.ParserError, UnicodeDecodeError, DataError, KeyError) as exc:
-        errors["github"] = str(exc)
-    if hf is None and gh is None:
+    """Best available history. Sources are merged in rising order of trust:
+    Hugging Face < GitHub < Kaggle; any unreachable source is skipped and reported."""
+    fetchers = [("huggingface", fetch_remote), ("github", fetch_github), ("kaggle", fetch_kaggle)]
+    merged, name, steps, errors = None, None, [], {}
+    for src, fn in fetchers:
+        try:
+            df = fn()
+        except Exception as exc:  # noqa: BLE001 - network, auth, parse: skip this source, keep going
+            errors[src] = f"{type(exc).__name__}: {exc}"[:300]
+            log.warning("source %s unavailable: %s", src, errors[src])
+            continue
+        if merged is None:
+            merged, name = df, src
+        else:
+            merged, rep = merge_sources(merged, df, name, src)
+            steps.append(rep)
+            name = f"{name}+{src}"
+    if merged is None:
         raise DataError(f"no lottery source reachable: {errors}")
-    if hf is not None and gh is not None:
-        merged, report = merge_sources(hf, gh)
-    else:
-        merged = hf if hf is not None else gh
-        report = {"merged_rows": int(len(merged))}
-    report["source_errors"] = errors
-    return merged, report
+    moved = []
+    for nominal, actual in DATE_CORRECTIONS.items():
+        hit = merged["draw_date"] == nominal
+        if hit.any():
+            merged = merged[~(merged["draw_date"] == actual)]
+            merged.loc[merged["draw_date"] == nominal, "draw_date"] = actual
+            moved.append({"from": nominal, "to": actual})
+    merged = _clean(merged)
+    return merged, {"sources_used": name, "merged_rows": int(len(merged)), "steps": steps,
+                    "date_corrections": moved, "source_errors": errors}
 
 
 def sync_remote() -> tuple[pd.DataFrame, dict]:

@@ -40,11 +40,13 @@ with all later draws hidden must equal the features in the full table.
 
 ## Notes
 
-* History is merged from two sources: Hugging Face `ANTDPU/ThaiGovernmentLotteryResults`
-  (2000 →) and GitHub `heart/Data-Set-Thai-Lotto` (2006-12-30 → **2024-12-16**). The merge
-  drops four mis-dated Hugging Face rows and records every decision in
-  `data/source_report.json`. `python main.py --refresh-data` re-syncs and keeps your own
-  newer entries. Draws after 2024-12-16 must be added in the sidebar (single or bulk CSV).
+* History is merged from three sources in rising order of trust: Hugging Face
+  `ANTDPU/ThaiGovernmentLotteryResults` (2000 →), GitHub `heart/Data-Set-Thai-Lotto`
+  (2006-12-30 → 2024-12-16) and Kaggle `huayreview/thai-lottery-results-2010-2026`
+  (2010-03-01 → 2026-11-16, CC BY 4.0, via `kagglehub`). Mis-dated rows are dropped, the
+  postponed 1 Apr 2020 draw is dated to its real draw day (16 May 2020), and every decision is
+  recorded in `data/source_report.json`. `python main.py --refresh-data` re-syncs and keeps
+  your own newer entries; add later draws in the sidebar.
 * Weather is fetched only for dates missing from `data/weather_cache.csv`. If Open-Meteo is
   unreachable or rate-limited, weather stays missing (trees handle NaN, the MLP imputes) and
   the dashboard reports the coverage.

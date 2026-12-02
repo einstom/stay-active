@@ -1,10 +1,10 @@
 {
-  "last_trained": "2026-12-02T02:04:23+00:00",
-  "total_draws": 581,
+  "last_trained": "2026-12-02T19:41:13+00:00",
+  "total_draws": 627,
   "first_draw_date": "2000-09-01",
-  "last_draw_date": "2024-12-16",
-  "last_winning_2d": 21,
-  "n_training_rows": 55100,
+  "last_draw_date": "2026-11-16",
+  "last_winning_2d": 6,
+  "n_training_rows": 59700,
   "n_features": 32,
   "features": [
     "day_of_month",
@@ -42,19 +42,19 @@
   ],
   "n_test_draws": 40,
   "weather": {
-    "requested": 581,
-    "fetched": 452,
+    "requested": 627,
+    "fetched": 46,
     "error": null,
-    "available": 581,
+    "available": 627,
     "coverage_pct": 100.0
   },
   "leak_check": {
     "passed": true,
     "draws_checked": [
-      "2012-10-01",
-      "2023-05-02",
-      "2024-12-16"
+      "2013-09-16",
+      "2025-04-01",
+      "2026-11-16"
     ]
   },
-  "train_seconds": 256.4
+  "train_seconds": 46.2
 }
